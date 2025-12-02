@@ -1,0 +1,47 @@
+name: Deploy Frontend to Azure VM
+
+on:
+  push:
+    branches: [ "main" ]   # Deploys only when you push to main
+
+permissions:
+  id-token: write          # Required for OIDC federated credentials
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1️⃣ Checkout your repository code
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2️⃣ Login to Azure using Federated Credentials (NO secrets needed)
+      - name: Login to Azure with OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # 3️⃣ Copy frontend files to Azure VM using SSH
+      - name: Copy files to Azure VM
+        uses: appleboy/scp-action@v0.1.4
+        with:
+          host: ${{ secrets.VM_IP }}     # Public IP of your VM
+          username: ${{ secrets.VM_USER }}   # Usually "azureuser"
+          key: ${{ secrets.VM_SSH_KEY }}     # Private PEM key
+          source: "./*"                      # Copies all repo files
+          target: "/var/www/html"            # NGINX root directory
+
+      # 4️⃣ OPTIONAL: Restart NGINX after deployment
+      - name: Restart NGINX on Azure VM
+        uses: appleboy/ssh-action@v0.1.8
+        with:
+          host: ${{ secrets.VM_IP }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          script: |
+            sudo systemctl restart nginx
+            echo "Deployment complete!"
